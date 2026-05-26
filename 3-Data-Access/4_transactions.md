@@ -293,6 +293,79 @@ and only change it for specific cases where you have a known concurrency problem
 
 ---
 
+## Optimistic Locking — @Version
+
+Optimistic locking protects against **lost updates** when two transactions read and then
+modify the same record concurrently.
+
+```
+Transaction A:  reads Customer id=1  (name="John",  version=1)
+Transaction B:  reads Customer id=1  (name="John",  version=1)
+
+Transaction A:  updates name="Jane"  → version becomes 2  ✅ committed
+Transaction B:  tries to update name="Bob" with version=1
+                → Hibernate: version mismatch (DB has 2, you have 1)
+                → throws OptimisticLockException                   ❌
+```
+
+Without locking, both updates would succeed and Transaction A's work would be silently overwritten.
+
+### Adding @Version to an entity
+
+```java
+@Entity
+public class Customer {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String name;
+
+    @Version                          // Hibernate manages this automatically
+    private Long version;             // incremented on every UPDATE
+}
+```
+
+The `version` column must exist in the DB table. Hibernate reads it on load and
+checks it before every UPDATE. You never set it manually — Hibernate owns it.
+
+```sql
+-- What Hibernate generates for an update
+UPDATE customers
+SET name = 'Jane', version = 2
+WHERE id = 1 AND version = 1   ← version check is part of the WHERE clause
+-- If 0 rows affected → version changed → OptimisticLockException
+```
+
+### Handling OptimisticLockException
+
+```java
+@ExceptionHandler(OptimisticLockException.class)
+public ResponseEntity<ApiResponse<Void>> handleOptimisticLock(OptimisticLockException ex) {
+    return ResponseEntity
+            .status(HttpStatus.CONFLICT)
+            .body(ApiResponse.error("Record was modified by another request. Please retry."));
+}
+```
+
+Return 409 Conflict — the client should re-fetch the resource and retry the operation.
+
+### Optimistic vs Pessimistic Locking
+
+| | Optimistic | Pessimistic |
+|---|---|---|
+| Mechanism | Version check on UPDATE | DB row lock on SELECT |
+| Conflicts | Detected at commit time | Prevented at read time |
+| Performance | Better (no DB locks held) | Worse (locks block other reads) |
+| Use when | Conflicts are rare | Conflicts are frequent |
+| Spring annotation | `@Version` | `@Lock(LockModeType.PESSIMISTIC_WRITE)` |
+
+Optimistic locking is the right default for most web applications. Use pessimistic locking
+only when you know concurrent modifications are frequent and retrying is expensive.
+
+---
+
 ## Common Mistakes
 
 ### Self-invocation — calling @Transactional from the same class

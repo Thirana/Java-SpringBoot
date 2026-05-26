@@ -252,6 +252,104 @@ the transaction has not committed yet.
 
 ---
 
+## Database Indexes — Making Queries Fast at the DB Level
+
+JPA and Hibernate optimisations (JOIN FETCH, projections, pagination) reduce how much
+data you pull from the database. But if the DB itself has to scan every row to find
+matching records, those queries are still slow regardless. That is what indexes solve.
+
+An index is a sorted data structure the database maintains alongside the table.
+It lets the DB find rows by a column value in O(log n) instead of scanning the full table.
+
+```
+Without index on nic_number:
+  SELECT * FROM customers WHERE nic_number = '123456789V'
+  → DB reads every row and checks — full table scan
+  → 1,000,000 rows = 1,000,000 comparisons
+
+With index on nic_number:
+  → DB binary-searches the index
+  → 1,000,000 rows ≈ 20 comparisons
+```
+
+### Declaring indexes with @Table
+
+```java
+@Entity
+@Table(
+    name = "customers",
+    indexes = {
+        @Index(name = "idx_nic_number",   columnList = "nic_number"),
+        @Index(name = "idx_name",         columnList = "full_name"),
+        @Index(name = "idx_created_at",   columnList = "created_at")
+    },
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uq_nic_number", columnNames = "nic_number")
+    }
+)
+public class Customer { ... }
+```
+
+`@Index` is a hint to Hibernate — when `ddl-auto` is `create` or `update`, Hibernate
+generates the `CREATE INDEX` statements. In production with Flyway migrations, you
+manage indexes in your migration SQL files directly.
+
+### When to add an index
+
+Add an index on a column when you:
+
+- **Filter by it** — `WHERE nic_number = ?` (used in `findByNicNumber`)
+- **Join on it** — foreign keys (`customer_id` in `addresses`) should always be indexed
+- **Sort by it** — `ORDER BY created_at DESC` benefits from an index on `created_at`
+- **Check uniqueness** — `existsByNicNumber()` scans without an index
+
+```java
+// Each of these derived methods benefits from an index on the column used
+customerRepository.findByNicNumber(nic);          // needs index on nic_number
+customerRepository.findByCity(city);              // needs index on city
+customerRepository.existsByNicNumber(nic);        // needs index on nic_number
+customerRepository.findAllByOrderByCreatedAtDesc(); // needs index on created_at
+```
+
+### Foreign key columns are not automatically indexed
+
+JPA creates the foreign key constraint but **does not create an index** on the
+foreign key column by default (this is database-dependent). Always add one manually.
+
+```java
+@Entity
+@Table(
+    name = "addresses",
+    indexes = {
+        @Index(name = "idx_addresses_customer_id", columnList = "customer_id")
+    }
+)
+public class Address {
+
+    @ManyToOne
+    @JoinColumn(name = "customer_id", nullable = false)
+    private Customer customer;
+}
+```
+
+Without this index, loading addresses for a customer via `customer.getAddresses()`
+requires a full scan of the `addresses` table.
+
+### Cost of indexes
+
+Indexes are not free — every index you add slows down INSERT, UPDATE, and DELETE
+because the DB must update the index alongside the table.
+
+```
+Read performance:   indexes help significantly
+Write performance:  each index adds overhead per write
+
+Rule: index columns you query by, not every column.
+A table with 20 indexes on a write-heavy table is worse than no indexes.
+```
+
+---
+
 ## Detecting Performance Issues — show-sql
 
 Always enable SQL logging in development to see exactly what Hibernate is doing.

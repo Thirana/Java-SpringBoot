@@ -144,6 +144,47 @@ public List<CustomerDTO> getAll(
 public List<CustomerDTO> getAll(@RequestParam("sort-by") String sortBy) { ... }
 ```
 
+### Pageable — pagination as a single parameter
+
+Instead of declaring `page`, `size`, and `sort` as individual `@RequestParam`s, Spring MVC
+can resolve a `Pageable` object directly from the request query string.
+
+```java
+// Instead of this — verbose and repetitive across every list endpoint
+@GetMapping
+public List<CustomerDTO> getAll(
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "10") int size) { ... }
+
+// Do this — Spring resolves Pageable from ?page=0&size=10&sort=name,asc
+@GetMapping
+public ResponseEntity<Page<CustomerSummaryDTO>> getAll(Pageable pageable) {
+    return ResponseEntity.ok(customerService.findAll(pageable));
+}
+```
+
+The client sends:
+```
+GET /api/customers?page=0&size=10&sort=name,asc
+GET /api/customers?page=2&size=20&sort=createdAt,desc
+```
+
+Spring reads `page`, `size`, and `sort` automatically and builds the `Pageable`.
+Pass it straight to your repository or service — no manual `PageRequest.of(...)` needed.
+
+Set defaults in `application.yml` to avoid requiring the client to always pass them:
+
+```yaml
+spring:
+  data:
+    web:
+      pageable:
+        default-page-size: 10   # default if ?size= is not provided
+        max-page-size: 100      # cap — client cannot request more than this
+```
+
+---
+
 ### @RequestBody — from the HTTP request body
 
 ```java

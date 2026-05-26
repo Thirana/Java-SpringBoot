@@ -485,6 +485,83 @@ Add H2 as a test dependency for `@DataJpaTest`:
 
 ---
 
+## @Transactional in Tests — Automatic Rollback
+
+When you annotate a test class or method with `@Transactional`, Spring wraps each
+test in a transaction and **rolls it back automatically** after the test finishes.
+This keeps the database clean between tests without needing `deleteAll()` in `@BeforeEach`.
+
+```java
+@DataJpaTest
+@Transactional   // each test rolls back — DB is clean for the next test
+class CustomerRepositoryTest {
+
+    @Autowired
+    private CustomerRepository customerRepository;
+
+    @Test
+    void shouldSaveAndFindCustomer() {
+        Customer customer = new Customer();
+        customer.setName("John");
+        customer.setNicNumber("123456789V");
+        customerRepository.save(customer);
+
+        Optional<Customer> found = customerRepository.findByNicNumber("123456789V");
+        assertTrue(found.isPresent());
+
+        // After this test completes, the INSERT is rolled back automatically
+        // The next test starts with a clean table
+    }
+}
+```
+
+> `@DataJpaTest` already applies `@Transactional` by default — you do not need to add it
+> manually for repository tests. It is shown here to make the behaviour explicit.
+
+### When rollback does NOT happen
+
+```java
+@Test
+@Transactional
+@Commit    // override rollback — actually commit this test's data
+void shouldPersistData() { ... }
+
+@Test
+@Transactional
+@Rollback(false)   // same as @Commit
+void shouldPersistData() { ... }
+```
+
+Use `@Commit` / `@Rollback(false)` only when you explicitly need to inspect data
+in the DB after a test runs (e.g., verifying a migration).
+
+### @Transactional in @SpringBootTest
+
+In `@SpringBootTest`, `@Transactional` on a test method still auto-rolls back.
+But `@Transactional` does **not** roll back HTTP requests made via `MockMvc` — those
+go through the full servlet stack and commit their own transactions independently.
+
+```java
+@SpringBootTest
+@AutoConfigureMockMvc
+class CustomerIntegrationTest {
+
+    @Autowired
+    private CustomerRepository customerRepository;
+
+    @BeforeEach
+    void setUp() {
+        // For @SpringBootTest with MockMvc — use explicit cleanup
+        customerRepository.deleteAll();
+    }
+}
+```
+
+For `@SpringBootTest` with `MockMvc`, explicit `deleteAll()` in `@BeforeEach` is the
+reliable approach. `@Transactional` on the test class does not cover MockMvc requests.
+
+---
+
 ## @SpringBootTest — Full Integration Test
 
 Loads the entire application context. Closest to a real running application.

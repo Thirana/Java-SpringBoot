@@ -1,4 +1,4 @@
-# Spring Core — IoC & Dependency Injection
+# 04 · Spring Core — IoC & Dependency Injection
 
 ---
 

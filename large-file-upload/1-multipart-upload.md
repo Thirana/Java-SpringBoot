@@ -178,7 +178,7 @@ public ResponseEntity<ApiResponse<String>> importMultiple(
 
 ## Frontend Integration — How to Send the File
 
-For reference — how the React frontend should send the file using Axios:z
+For reference — how the React frontend should send the file using Axios:
 
 ```javascript
 const formData = new FormData();

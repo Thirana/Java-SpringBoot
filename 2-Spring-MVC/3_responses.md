@@ -180,6 +180,11 @@ public class ApiResponse<T> {
     public static <T> ApiResponse<T> error(String message) {
         return new ApiResponse<>(false, null, message, LocalDateTime.now());
     }
+
+    // Used by validation error handlers — data holds the field error map
+    public static <T> ApiResponse<T> error(String message, T data) {
+        return new ApiResponse<>(false, data, message, LocalDateTime.now());
+    }
 }
 ```
 

@@ -1,4 +1,4 @@
-# Maven & Build Tools
+# 03 · Maven & Build Tools
 
 > Maven is the build tool for your assignment. This note covers what it does, how it works,
 > and everything you need to use it confidently in a Spring Boot project.

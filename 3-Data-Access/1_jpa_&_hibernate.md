@@ -128,6 +128,40 @@ Marks the field as the primary key. Every entity must have exactly one `@Id` fie
 private Long id;
 ```
 
+### @Transient
+
+Marks a field that should **not** be persisted to the database. The field exists only in memory — Hibernate ignores it completely.
+
+```java
+@Entity
+public class Customer {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String firstName;
+    private String lastName;
+
+    @Transient
+    private String fullName;  // NOT stored in DB — calculated from firstName + lastName
+
+    public String getFullName() {
+        return firstName + " " + lastName;
+    }
+}
+```
+
+Common uses:
+- Calculated/derived fields that are assembled from other persisted fields
+- Temporary flags used only during request processing
+- Fields populated from external sources (not the DB) after loading
+
+> Note: `@Transient` is the JPA annotation (`jakarta.persistence.Transient`). Java also has a
+> `transient` keyword — that is for Java serialisation, not JPA. They are different things.
+
+---
+
 ### @GeneratedValue
 
 Defines how the primary key value is generated.
